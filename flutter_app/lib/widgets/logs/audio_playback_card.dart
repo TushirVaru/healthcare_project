@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'dart:io' show File;
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
@@ -10,6 +13,7 @@ import '../../utils/format_utils.dart';
 class AudioPlaybackCard extends StatefulWidget {
   final String? uri;
   final String? localUri;
+  final String? mimeType;
   final int durationMs;
   final int? sizeBytes;
 
@@ -17,6 +21,7 @@ class AudioPlaybackCard extends StatefulWidget {
     super.key,
     this.uri,
     this.localUri,
+    this.mimeType,
     required this.durationMs,
     this.sizeBytes,
   });
@@ -76,9 +81,16 @@ class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
         uri.startsWith('http://') ||
         uri.startsWith('https://') ||
         uri.startsWith('blob:')) {
-      return UrlSource(uri);
+      return UrlSource(uri, mimeType: widget.mimeType);
     }
-    return DeviceFileSource(uri);
+    return DeviceFileSource(uri, mimeType: widget.mimeType);
+  }
+
+  String _extensionForMime(String? mime) {
+    if (mime != null && mime.contains('webm')) return 'webm';
+    if (mime != null && mime.contains('wav')) return 'wav';
+    if (mime != null && mime.contains('mpeg')) return 'mp3';
+    return 'm4a';
   }
 
   Future<void> _togglePlay() async {
@@ -86,8 +98,30 @@ class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
     if (src == null) return;
     if (_isPlaying) {
       await _player.pause();
-    } else {
+      return;
+    }
+
+    try {
       await _player.play(_buildSource(src));
+    } catch (_) {
+      if (!kIsWeb && (src.startsWith('http://') || src.startsWith('https://'))) {
+        try {
+          final res = await http.get(Uri.parse(src));
+          if (res.statusCode >= 200 && res.statusCode < 300 && res.bodyBytes.isNotEmpty) {
+            final dir = await getTemporaryDirectory();
+            final ext = _extensionForMime(
+              res.headers['content-type'] ?? widget.mimeType,
+            );
+            final file = File(
+              '${dir.path}/playback_${src.hashCode}.$ext',
+            );
+            await file.writeAsBytes(res.bodyBytes, flush: true);
+            await _player.play(
+              DeviceFileSource(file.path, mimeType: widget.mimeType),
+            );
+          }
+        } catch (_) {}
+      }
     }
   }
 

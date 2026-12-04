@@ -154,7 +154,7 @@ class ApiClient {
       final errObj = parsed?['error'] as Map<String, dynamic>?;
       final code = errObj?['code'] as String? ?? 'INTERNAL_ERROR';
 
-      if (code == 'AUTH_TOKEN_EXPIRED' && !skipAuthRefresh && attempt == 0) {
+      if (response.statusCode == 401 && !skipAuthRefresh && attempt == 0) {
         final refreshed = await _singleFlightRefresh();
         if (refreshed != null) {
           return _rawRequest(

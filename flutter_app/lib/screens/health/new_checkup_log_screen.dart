@@ -263,6 +263,7 @@ class _NewCheckupLogScreenState extends State<NewCheckupLogScreen> {
       return;
     }
 
+    final isFirstAttempt = _savedLog == null;
     var currentLog = _savedLog;
     if (currentLog == null) {
       try {
@@ -292,10 +293,10 @@ class _NewCheckupLogScreenState extends State<NewCheckupLogScreen> {
       }
     }
 
-    final voiceOk = (_failedVoice || _savedLog == null)
+    final voiceOk = (_failedVoice || isFirstAttempt)
         ? await _uploadVoice(currentLog.id)
         : true;
-    final videoOk = (_failedVideo || _savedLog == null)
+    final videoOk = (_failedVideo || isFirstAttempt)
         ? await _uploadVideo(currentLog.id)
         : true;
 

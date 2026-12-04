@@ -324,6 +324,7 @@ class _LogDetailContentState extends State<LogDetailContent> {
                             RecordingUploadStatus.uploaded)
                           AudioPlaybackCard(
                             uri: _recordingUrls[voiceRec.id],
+                            mimeType: voiceRec.mimeType,
                             durationMs: voiceRec.durationMs,
                             sizeBytes: voiceRec.sizeBytes,
                           )
