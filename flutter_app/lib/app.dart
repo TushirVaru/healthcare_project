@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'router/app_router.dart';
+import 'services/auth_service.dart';
+import 'theme/app_colors.dart';
+
+class HealthcareApp extends StatefulWidget {
+  const HealthcareApp({super.key});
+
+  @override
+  State<HealthcareApp> createState() => _HealthcareAppState();
+}
+
+class _HealthcareAppState extends State<HealthcareApp> {
+  late final AuthService _authService;
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _authService = AuthService()..restoreSession();
+    _router = createAppRouter(_authService);
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    _authService.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
+      title: 'Community Care Logger',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          primary: AppColors.primary,
+          surface: AppColors.surface,
+        ),
+        scaffoldBackgroundColor: AppColors.background,
+      ),
+      routerConfig: _router,
+    );
+  }
+}
