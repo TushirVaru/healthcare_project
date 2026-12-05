@@ -10,7 +10,6 @@ list(APPEND FLUTTER_PLUGIN_LIST
   geolocator_windows
   printing
   record_windows
-  video_player_win
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

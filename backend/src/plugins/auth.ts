@@ -73,11 +73,18 @@ async function verifyAuth(request: FastifyRequest): Promise<void> {
 }
 
 export async function registerAuth(app: FastifyInstance, config: Env): Promise<void> {
+  const ttl = config.JWT_ACCESS_TTL.trim().toLowerCase();
+  const noExpiry = ttl === 'never' || ttl === 'none';
+
   await app.register(jwt, {
     secret: config.JWT_ACCESS_SECRET,
-    sign: {
-      expiresIn: config.JWT_ACCESS_TTL,
-    },
+    ...(noExpiry
+      ? {}
+      : {
+          sign: {
+            expiresIn: config.JWT_ACCESS_TTL,
+          },
+        }),
     formatUser: (payload) => ({
       id: payload.sub,
       accessLevel: payload.lvl,

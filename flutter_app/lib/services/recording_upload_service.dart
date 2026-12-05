@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
-import 'package:http/http.dart' as http;
 import '../constants/error_catalogue.dart';
 import '../constants/limits.dart';
 import '../models/models.dart';
@@ -71,11 +70,13 @@ class RecordingUploadService {
       port: apiUri.hasPort ? apiUri.port : null,
     );
 
-    final putResponse = await http.put(
-      resolvedUploadUri,
-      headers: {'Content-Type': file.mimeType},
-      body: file.bytes,
-    );
+    final putResponse = await ApiClient.instance.httpClient
+        .put(
+          resolvedUploadUri,
+          headers: {'Content-Type': file.mimeType},
+          body: file.bytes,
+        )
+        .timeout(const Duration(seconds: 60));
 
     if (putResponse.statusCode < 200 || putResponse.statusCode >= 300) {
       throw ApiError(

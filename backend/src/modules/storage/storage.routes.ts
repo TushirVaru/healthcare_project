@@ -1,8 +1,28 @@
+import { Transform } from 'node:stream';
 import { VIDEO_MAX_BYTES } from '@healthcare/contracts';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { appError, validation } from '../../shared/errors.js';
 import { verify } from '../../storage/signing.js';
+
+function sliceByteRange(start: number, end: number): Transform {
+  let offset = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      const chunkStart = offset;
+      const chunkEnd = offset + chunk.length - 1;
+      offset += chunk.length;
+
+      if (chunkEnd < start || chunkStart > end) {
+        callback();
+        return;
+      }
+      const sliceStart = Math.max(0, start - chunkStart);
+      const sliceEnd = Math.min(chunk.length, end - chunkStart + 1);
+      callback(null, chunk.subarray(sliceStart, sliceEnd));
+    },
+  });
+}
 
 const tokenParamsSchema = z.object({
   token: z.string().min(1),
@@ -94,11 +114,39 @@ export const storageRoutes: FastifyPluginAsyncZod<StorageRoutesOptions> = async 
     async (request, reply) => {
       const payload = verify(request.params.token, opts.signingSecret, 'get');
       const { stream, sizeBytes, contentType } = await app.storage.readObject(payload.key);
+      const mime = contentType ?? inferContentTypeFromKey(payload.key);
+      const rangeHeader = request.headers.range;
+
+      if (rangeHeader && sizeBytes > 0) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+        if (match) {
+          const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+          const end = match[2]
+            ? Math.min(Number.parseInt(match[2], 10), sizeBytes - 1)
+            : sizeBytes - 1;
+
+          if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && end < sizeBytes) {
+            const rangedStream = stream.pipe(sliceByteRange(start, end));
+            return reply
+              .status(206)
+              .header('Content-Type', mime)
+              .header('Content-Length', end - start + 1)
+              .header('Content-Range', `bytes ${start}-${end}/${sizeBytes}`)
+              .header('Accept-Ranges', 'bytes')
+              .header('Cross-Origin-Resource-Policy', 'cross-origin')
+              .header('Cache-Control', 'no-store')
+              .header('Content-Disposition', 'inline')
+              .send(rangedStream);
+          }
+        }
+      }
 
       return reply
         .status(200)
-        .header('Content-Type', contentType ?? inferContentTypeFromKey(payload.key))
+        .header('Content-Type', mime)
         .header('Content-Length', sizeBytes)
+        .header('Accept-Ranges', 'bytes')
+        .header('Cross-Origin-Resource-Policy', 'cross-origin')
         .header('Cache-Control', 'no-store')
         .header('Content-Disposition', 'inline')
         .send(stream);

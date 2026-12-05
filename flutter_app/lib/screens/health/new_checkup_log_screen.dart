@@ -187,31 +187,8 @@ class _NewCheckupLogScreenState extends State<NewCheckupLogScreen> {
     }
 
     setState(() => _submitError = null);
-    var locationInput = _location.stopAndBuildInput();
+    final locationInput = _location.stopAndBuildInput();
     final savedTimestamp = DateTime.now().toUtc().toIso8601String();
-
-    if (locationInput.latitude != null &&
-        locationInput.longitude != null &&
-        (locationInput.address == null || locationInput.address!.isEmpty)) {
-      final onlineForGeo = await OfflineSyncService.instance.hasInternet();
-      if (onlineForGeo) {
-        final resolved = await VisitLocationController.reverseGeocode(
-          locationInput.latitude!,
-          locationInput.longitude!,
-        );
-        if (resolved != null && resolved.isNotEmpty) {
-          locationInput = LocationInput(
-            latitude: locationInput.latitude,
-            longitude: locationInput.longitude,
-            accuracyM: locationInput.accuracyM,
-            capturedAt: locationInput.capturedAt,
-            status: locationInput.status,
-            isMocked: locationInput.isMocked,
-            address: resolved,
-          );
-        }
-      }
-    }
 
     final validation = validateAndBuildPatientLog(
       id: _logId,
@@ -293,12 +270,16 @@ class _NewCheckupLogScreenState extends State<NewCheckupLogScreen> {
       }
     }
 
-    final voiceOk = (_failedVoice || isFirstAttempt)
-        ? await _uploadVoice(currentLog.id)
-        : true;
-    final videoOk = (_failedVideo || isFirstAttempt)
-        ? await _uploadVideo(currentLog.id)
-        : true;
+    final uploadResults = await Future.wait([
+      (_failedVoice || isFirstAttempt)
+          ? _uploadVoice(currentLog.id)
+          : Future.value(true),
+      (_failedVideo || isFirstAttempt)
+          ? _uploadVideo(currentLog.id)
+          : Future.value(true),
+    ]);
+    final voiceOk = uploadResults[0];
+    final videoOk = uploadResults[1];
 
     if (!mounted) return;
     setState(() {

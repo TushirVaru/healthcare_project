@@ -25,11 +25,21 @@ class AppScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPad = screenWidth < 380
+        ? AppSpacing.md
+        : screenWidth >= AppBreakpoints.tablet
+            ? AppSpacing.xl
+            : AppSpacing.lg;
+
     Widget content = Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPad,
+            vertical: AppSpacing.lg,
+          ),
           child: child,
         ),
       ),

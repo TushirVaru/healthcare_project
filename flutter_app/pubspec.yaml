@@ -53,7 +53,6 @@ dependencies:
   file_saver: ^0.4.0
   connectivity_plus: ^7.3.1
   file_selector: ^1.1.0
-  video_player_win: ^3.3.2
   web: ^1.1.1
 
 dev_dependencies:

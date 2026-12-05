@@ -4,6 +4,7 @@ import '../../constants/limits.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../../services/export_service.dart';
+import '../../services/offline_cache_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
@@ -59,6 +60,7 @@ class _AdminLogsScreenState extends State<AdminLogsScreen> {
         },
         fromJson: PatientLogDto.fromJson,
       );
+      await OfflineCacheService.instance.cacheRecentLogs(res.data);
       if (mounted) {
         setState(() {
           _logs = res.data;
@@ -67,9 +69,33 @@ class _AdminLogsScreenState extends State<AdminLogsScreen> {
         });
       }
     } on ApiError catch (err) {
-      if (mounted) setState(() => _errorText = err.message);
+      if (err.code == 'NETWORK_ERROR' || err.status == 0) {
+        final cached = await OfflineCacheService.instance.loadRecentLogs();
+        if (cached != null && mounted) {
+          setState(() {
+            _logs = cached;
+            _page = 1;
+            _total = cached.length;
+            _exportFeedback = 'Offline mode — showing last ${cached.length} cached logs.';
+          });
+        } else if (mounted) {
+          setState(() => _errorText = err.message);
+        }
+      } else if (mounted) {
+        setState(() => _errorText = err.message);
+      }
     } catch (_) {
-      if (mounted) setState(() => _errorText = 'Unable to load checkup logs.');
+      final cached = await OfflineCacheService.instance.loadRecentLogs();
+      if (cached != null && mounted) {
+        setState(() {
+          _logs = cached;
+          _page = 1;
+          _total = cached.length;
+          _exportFeedback = 'Offline mode — showing last ${cached.length} cached logs.';
+        });
+      } else if (mounted) {
+        setState(() => _errorText = 'Unable to load checkup logs.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

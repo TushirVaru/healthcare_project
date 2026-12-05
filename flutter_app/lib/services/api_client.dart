@@ -34,6 +34,9 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   static const String _defaultApiBase = 'http://localhost:3000';
+  final http.Client _httpClient = http.Client();
+
+  http.Client get httpClient => _httpClient;
 
   String get baseUrl {
     const envBase = String.fromEnvironment('API_URL', defaultValue: '');
@@ -115,22 +118,30 @@ class ApiClient {
     http.Response response;
     try {
       final encodedBody = body != null ? jsonEncode(body) : null;
+      const reqTimeout = Duration(seconds: 15);
       switch (method) {
         case 'POST':
-          response = await http.post(uri, headers: headers, body: encodedBody);
+          response = await _httpClient
+              .post(uri, headers: headers, body: encodedBody)
+              .timeout(reqTimeout);
           break;
         case 'PATCH':
-          response = await http.patch(uri, headers: headers, body: encodedBody);
+          response = await _httpClient
+              .patch(uri, headers: headers, body: encodedBody)
+              .timeout(reqTimeout);
           break;
         case 'PUT':
-          response = await http.put(uri, headers: headers, body: encodedBody);
+          response = await _httpClient
+              .put(uri, headers: headers, body: encodedBody)
+              .timeout(reqTimeout);
           break;
         case 'DELETE':
-          response =
-              await http.delete(uri, headers: headers, body: encodedBody);
+          response = await _httpClient
+              .delete(uri, headers: headers, body: encodedBody)
+              .timeout(reqTimeout);
           break;
         default:
-          response = await http.get(uri, headers: headers);
+          response = await _httpClient.get(uri, headers: headers).timeout(reqTimeout);
       }
     } catch (_) {
       throw const ApiError(

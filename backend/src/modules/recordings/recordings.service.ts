@@ -1,4 +1,6 @@
 import {
+  RecordingKind,
+  RecordingKindToName,
   RecordingNameToKind,
   RecordingUploadStatus,
   VIDEO_DB_MAX_MS,
@@ -13,8 +15,10 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 import { AccessLevel } from '../../shared/constants/access-levels.js';
 import { appError, notFound } from '../../shared/errors.js';
+import { normalizeMediaFileInPlace, probeMediaFile } from '../../shared/media-transcode.js';
 import type { AuthUser } from '../../shared/types.js';
 import type { StorageAdapter } from '../../storage/adapter.js';
+import { resolveKeyWithinRoot } from '../../storage/key-validation.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import { toRecordingSummary } from '../patient-logs/patient-log.mapper.js';
@@ -36,6 +40,8 @@ export function buildRecordingStorageKey(input: {
 }
 
 export class RecordingsService {
+  private static readonly inFlightNormalizations = new Map<string, Promise<void>>();
+
   constructor(
     private readonly repo: RecordingsRepository,
     private readonly storage: StorageAdapter,
@@ -141,6 +147,19 @@ export class RecordingsService {
       throw appError('RECORDING_VERIFICATION_FAILED');
     }
 
+    if ('rootDir' in this.storage && typeof this.storage.rootDir === 'string') {
+      const localPath = resolveKeyWithinRoot(this.storage.rootDir, rec.storageKey);
+      const kindName =
+        RecordingKindToName[rec.kind as keyof typeof RecordingKindToName] ?? 'voice';
+      const normPromise = normalizeMediaFileInPlace(localPath, kindName)
+        .then(() => undefined)
+        .catch(() => undefined)
+        .finally(() => {
+          RecordingsService.inFlightNormalizations.delete(recordingId);
+        });
+      RecordingsService.inFlightNormalizations.set(recordingId, normPromise);
+    }
+
     const updated = await this.repo.updateUploadStatus(
       recordingId,
       RecordingUploadStatus.UPLOADED,
@@ -187,6 +206,23 @@ export class RecordingsService {
 
     if (rec.uploadStatus !== RecordingUploadStatus.UPLOADED) {
       throw appError('RECORDING_NOT_UPLOADED');
+    }
+
+    const pendingNorm = RecordingsService.inFlightNormalizations.get(recordingId);
+    if (pendingNorm) {
+      await pendingNorm;
+    }
+
+    if (
+      rec.kind === RecordingKind.VIDEO &&
+      'rootDir' in this.storage &&
+      typeof this.storage.rootDir === 'string'
+    ) {
+      const localPath = resolveKeyWithinRoot(this.storage.rootDir, rec.storageKey);
+      const probe = await probeMediaFile(localPath);
+      if (probe && probe.videoCodec !== 'h264') {
+        await normalizeMediaFileInPlace(localPath, 'video');
+      }
     }
 
     const signed = await this.storage.createDownloadUrl(rec.storageKey, {

@@ -3,6 +3,7 @@ import '../../constants/codes.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../../services/location_service.dart';
+import '../../services/offline_cache_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
@@ -39,6 +40,7 @@ class _LogDetailContentState extends State<LogDetailContent> {
   Map<String, String> _recordingUrls = {};
   String? _resolvedAddress;
   bool _loading = true;
+  bool _offlineMode = false;
   String? _errorText;
 
   @override
@@ -51,12 +53,14 @@ class _LogDetailContentState extends State<LogDetailContent> {
     setState(() {
       _loading = true;
       _errorText = null;
+      _offlineMode = false;
     });
     try {
       final data = await ApiClient.instance.request<PatientLogDto>(
         '/patient-logs/${widget.logId}',
         fromJson: (json) => PatientLogDto.fromJson(json as Map<String, dynamic>),
       );
+      await OfflineCacheService.instance.cacheRecentLogs([data]);
 
       final apiUri = Uri.parse(ApiClient.instance.baseUrl);
       final recordingUrls = <String, String>{};
@@ -104,7 +108,19 @@ class _LogDetailContentState extends State<LogDetailContent> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _errorText = e.toString());
+      final cached =
+          await OfflineCacheService.instance.loadCachedLogById(widget.logId);
+      if (cached != null) {
+        if (mounted) {
+          setState(() {
+            _log = cached;
+            _resolvedAddress = cached.locationAddress;
+            _offlineMode = true;
+          });
+        }
+      } else if (mounted) {
+        setState(() => _errorText = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -153,6 +169,12 @@ class _LogDetailContentState extends State<LogDetailContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_offlineMode) ...[
+            AppBanner.info(
+              'Offline mode — showing locally cached checkup log.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

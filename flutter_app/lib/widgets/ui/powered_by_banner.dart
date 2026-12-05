@@ -9,50 +9,55 @@ class PoweredByBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final logoSize = compact ? 15.0 : 18.0;
+    return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? AppSpacing.sm : AppSpacing.lg,
-        vertical: compact ? AppSpacing.xs + 2 : AppSpacing.sm + 2,
+        horizontal: compact ? AppSpacing.xs : AppSpacing.sm,
+        vertical: compact ? 2 : AppSpacing.xs,
       ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.borderSubtle, width: 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A0F172A),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: compact ? AppSpacing.xs : AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: compact ? 4 : AppSpacing.xs,
+            runSpacing: 2,
+            children: [
+              Text(
+                'Powered by',
+                style: TextStyle(
+                  fontSize: compact ? 10 : 11,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                  letterSpacing: 0.2,
+                ),
+              ),
+              Image.asset(
+                'assets/images/iiitv_logo.png',
+                width: logoSize,
+                height: logoSize,
+                fit: BoxFit.contain,
+              ),
+              Text(
+                'IIIT Vadodara',
+                style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
           Text(
-            'Powered by',
+            'for Research and Development',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: compact ? 11 : 12,
-              fontWeight: FontWeight.w500,
+              fontSize: compact ? 9.5 : 10.5,
+              fontWeight: FontWeight.w400,
               color: AppColors.textMuted,
-              letterSpacing: 0.3,
-            ),
-          ),
-          Image.asset(
-            'assets/images/iiitv_logo.png',
-            width: compact ? 24 : 32,
-            height: compact ? 24 : 32,
-            fit: BoxFit.contain,
-          ),
-          Text(
-            'IIIT Vadodara',
-            style: TextStyle(
-              fontSize: compact ? 12 : 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
               letterSpacing: 0.2,
             ),
           ),

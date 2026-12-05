@@ -27,8 +27,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DATABASE_URL_TEST: z.string().min(1).optional(),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long'),
-  JWT_ACCESS_TTL: z.string().min(1).default('15m'),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  JWT_ACCESS_TTL: z.string().min(1).default('never'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(3650),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_DIR: z
     .string()

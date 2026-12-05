@@ -1,18 +1,16 @@
-# Project docs — Healthcare Field Logging App (demo build)
+# Project Docs — Healthcare Field Logging App
 
-Put this folder at `healthcare-project/docs/` and commit it. AI agents (Google Antigravity) should read these before writing code.
+This folder contains the handover and architecture documentation for the **Healthcare Field Logging App** (`c:\Work\healthcare_logging`).
 
-**Demo build scope:** one native PostgreSQL 16+ install, plus recording files on local disk. No Docker, no PostGIS, no SeaweedFS. Locations are plain latitude/longitude columns. The API is the same one the production build will use, so moving to PostGIS or S3 later does not change the mobile app.
+**Current build scope:**
+- **Unified Client (`flutter_app/`):** Flutter application (Android, Web, Windows) serving both **Health Workers** and **Administrators** based on their `accessLevel`.
+- **Backend (`backend/`):** Node.js + TypeScript + Fastify REST API (`/api/v1`) backed by PostgreSQL (`drizzle-orm`) and local signed disk storage (`StorageAdapter`).
+- **Shared Contracts (`packages/contracts/`):** `@healthcare/contracts` Zod schemas, domain limits, error catalogue, and numeric codes.
+- **Legacy Prototypes (`mobile/`, `web/`):** Initial Phase 1 React Native / Vite scaffolds superseded by `flutter_app/`.
 
-| File | What it is |
+| File | What it covers |
 |---|---|
-| `PRD.md` | Product requirements: users, access levels, Phase 1 scope, KPIs, future scope, open questions |
-| `TECHNICAL_PLAN.md` | Architecture, stack, API surface, geo capture, maps & heatmaps, audio pipeline, offline sync, security |
-| `DB_DESIGN.md` | Data model, ERD, access-level design, coded values, reference queries, future migrations |
-| `sql/001_initial_schema.sql` | Reference PostgreSQL 16+ schema (no PostGIS). Source of truth for the Drizzle schema |
-| `prompts/01_BACKEND_SETUP.md` | Antigravity prompt: backend base template, storage interface (run first) |
-| `prompts/02_DB_SETUP.md` | Antigravity prompt: native database setup, Drizzle schema, migrations, local storage, seed (run second) |
-
-**Order of work:** commit `docs/` → run prompt 01 → review & commit → run prompt 02 → review & commit → feature work, following `TECHNICAL_PLAN.md` §12.
-
-**Tip for Antigravity:** start each new feature task with "Read `docs/PRD.md`, `docs/TECHNICAL_PLAN.md` and `docs/DB_DESIGN.md` first. Phase 1 only; do not build anything marked [Future]. Demo build: no Docker, PostGIS or S3."
+| `PRD.md` | Product requirements: user roles, implemented features (worker & admin), KPIs, and future scope |
+| `API.md` | Complete REST API reference (`/api/v1`), error catalogue, validation limits, and request/response contracts |
+| `DB_DESIGN.md` | PostgreSQL data model, ERD, access levels, coded values, and Drizzle schema reference |
+| `TECHNICAL_PLAN.md` | System architecture, Flutter & backend stacks, geo/reverse-geocoding, media pipeline, offline sync, and configuration |

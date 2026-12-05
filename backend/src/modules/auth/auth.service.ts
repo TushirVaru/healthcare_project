@@ -35,10 +35,13 @@ export interface AuthServiceOptions {
 }
 
 export function parseTtlToSeconds(ttl: string): number {
-  const trimmed = ttl.trim();
+  const trimmed = ttl.trim().toLowerCase();
+  if (trimmed === 'never' || trimmed === 'none') {
+    return 315360000;
+  }
   const match = /^(\d+)(s|m|h|d)?$/i.exec(trimmed);
   if (!match) {
-    return 900;
+    return 315360000;
   }
   const value = Number(match[1]);
   const unit = (match[2] ?? 's').toLowerCase();

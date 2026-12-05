@@ -40,7 +40,7 @@ class AppSegmented<T> extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 40),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 decoration: active
                     ? BoxDecoration(
                         color: AppColors.surface,
@@ -51,16 +51,18 @@ class AppSegmented<T> extends StatelessWidget {
                         ),
                       )
                     : null,
-                child: Text(
-                  opt.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active
-                        ? AppColors.primaryDark
-                        : AppColors.textSecondary,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    opt.label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      color: active
+                          ? AppColors.primaryDark
+                          : AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ),

@@ -1,9 +1,124 @@
+import 'dart:io' show Directory, File;
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+
+final Uint8List _kTransparentTilePng = Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
+
+class _OfflineCachedTileProvider extends TileProvider {
+  static String? _tileDirPath;
+
+  Future<String?> _ensureTileDir() async {
+    if (kIsWeb) return null;
+    if (_tileDirPath != null) return _tileDirPath;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final tileDir = Directory('${dir.path}/map_tiles');
+      if (!await tileDir.exists()) {
+        await tileDir.create(recursive: true);
+      }
+      _tileDirPath = tileDir.path;
+    } catch (_) {}
+    return _tileDirPath;
+  }
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    final url = getTileUrl(coordinates, options);
+    return _CachedTileImageProvider(
+      url: url,
+      cacheKey: '${coordinates.z}_${coordinates.x}_${coordinates.y}.png',
+      ensureTileDir: _ensureTileDir,
+    );
+  }
+}
+
+class _CachedTileImageProvider
+    extends ImageProvider<_CachedTileImageProvider> {
+  final String url;
+  final String cacheKey;
+  final Future<String?> Function() ensureTileDir;
+
+  const _CachedTileImageProvider({
+    required this.url,
+    required this.cacheKey,
+    required this.ensureTileDir,
+  });
+
+  @override
+  Future<_CachedTileImageProvider> obtainKey(
+    ImageConfiguration configuration,
+  ) =>
+      SynchronousFuture<_CachedTileImageProvider>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _CachedTileImageProvider key,
+    ImageDecoderCallback decode,
+  ) {
+    return MultiFrameImageStreamCompleter(
+      codec: _loadAsync(decode),
+      scale: 1.0,
+    );
+  }
+
+  Future<ui.Codec> _loadAsync(ImageDecoderCallback decode) async {
+    File? cacheFile;
+    if (!kIsWeb) {
+      final dirPath = await ensureTileDir();
+      if (dirPath != null) {
+        cacheFile = File('$dirPath/$cacheKey');
+        if (await cacheFile.exists()) {
+          final bytes = await cacheFile.readAsBytes();
+          if (bytes.isNotEmpty) {
+            final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+            return decode(buffer);
+          }
+        }
+      }
+    }
+
+    try {
+      final res = await http.get(
+        Uri.parse(url),
+        headers: const {'User-Agent': 'com.healthcare.healthcare_logging'},
+      ).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        if (cacheFile != null) {
+          cacheFile.writeAsBytes(res.bodyBytes, flush: false).catchError((_) => cacheFile!);
+        }
+        final buffer = await ui.ImmutableBuffer.fromUint8List(res.bodyBytes);
+        return decode(buffer);
+      }
+    } catch (_) {}
+
+    final fallback =
+        await ui.ImmutableBuffer.fromUint8List(_kTransparentTilePng);
+    return decode(fallback);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _CachedTileImageProvider && url == other.url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
 
 class MapPoint {
   final String id;
@@ -170,6 +285,7 @@ class _MapPlaceholderState extends State<MapPlaceholder> {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.healthcare.healthcare_logging',
+                tileProvider: _OfflineCachedTileProvider(),
               ),
               MarkerLayer(
                 markers: widget.points.map((point) {
@@ -436,6 +552,7 @@ class _FullScreenMapPageState extends State<_FullScreenMapPage> {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.healthcare.healthcare_logging',
+                tileProvider: _OfflineCachedTileProvider(),
               ),
               MarkerLayer(
                 markers: widget.points.map((point) {

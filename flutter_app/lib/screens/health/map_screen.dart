@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
+import '../../services/offline_cache_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
@@ -210,6 +211,83 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  Map<String, _PatientMapEntry> _buildEntriesFromData(
+    List<GeoJsonLogFeature> features,
+    List<PatientDto> patients,
+  ) {
+    final patientById = <String, PatientDto>{
+      for (final p in patients) p.id: p,
+    };
+    final byPatient = <String, _PatientMapEntry>{};
+
+    for (final f in features) {
+      final existing = byPatient[f.patientId];
+      final patient = patientById[f.patientId];
+      final address = f.patientAddress ??
+          (patient != null
+              ? '${patient.addressLine}, ${patient.locality}, ${patient.city} ${patient.postalCode}'
+              : null);
+
+      if (existing == null) {
+        final pos = _deconflictCoords(
+          f.latitude,
+          f.longitude,
+          byPatient.values.toList(),
+          byPatient.length + 1,
+        );
+        byPatient[f.patientId] = _PatientMapEntry(
+          point: MapPoint(
+            id: f.patientId,
+            label: f.patientName,
+            address: address,
+            latitude: pos.lat,
+            longitude: pos.lon,
+            color: getPatientAvatarColor(f.patientId),
+            weight: 1,
+            isUrgent: f.isUrgent,
+          ),
+          latestLogAt: f.clientCreatedAt,
+          assignedWorkerId: patient?.assignedWorkerId ?? f.healthWorkerId,
+          assignedWorkerName: patient?.assignedWorker?.fullName,
+        );
+      } else {
+        existing.point.weight += 1;
+        if (f.isUrgent) existing.point.isUrgent = true;
+      }
+    }
+    return byPatient;
+  }
+
+  Future<void> _loadOfflineMap() async {
+    final roleKey = widget.isAdmin ? 'admin' : 'worker';
+    final rawFeatures =
+        await OfflineCacheService.instance.loadJson('map_features_$roleKey');
+    final cachedPatients = await OfflineCacheService.instance
+        .loadCachedPatients('map_patients_$roleKey');
+
+    final features = rawFeatures is List
+        ? rawFeatures
+            .map((e) =>
+                GeoJsonLogFeature.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList()
+        : <GeoJsonLogFeature>[];
+    final patients = cachedPatients ?? <PatientDto>[];
+
+    await _ensureCacheLoaded();
+    final byPatient = _buildEntriesFromData(features, patients);
+    _populateUnloggedPatients(patients, byPatient);
+
+    if (mounted) {
+      setState(() {
+        _totalGeocodedLogs = features.length;
+        _entries = byPatient.values.toList();
+        _errorText =
+            'Offline mode — showing cached map markers and tiles.';
+        _loading = false;
+      });
+    }
+  }
+
   Future<void> _loadPoints() async {
     setState(() {
       _loading = true;
@@ -218,6 +296,7 @@ class _MapScreenState extends State<MapScreen> {
     try {
       final logsPath = widget.isAdmin ? '/admin/map/logs' : '/me/map/logs';
       final patientsPath = widget.isAdmin ? '/admin/patients' : '/me/patients';
+      final roleKey = widget.isAdmin ? 'admin' : 'worker';
 
       final futures = <Future<dynamic>>[
         ApiClient.instance.request<List<GeoJsonLogFeature>>(
@@ -225,6 +304,7 @@ class _MapScreenState extends State<MapScreen> {
           fromJson: (json) {
             final map = json as Map<String, dynamic>;
             final raw = map['features'] as List<dynamic>? ?? [];
+            OfflineCacheService.instance.saveJson('map_features_$roleKey', raw);
             return raw
                 .map((e) =>
                     GeoJsonLogFeature.fromJson(e as Map<String, dynamic>))
@@ -251,47 +331,10 @@ class _MapScreenState extends State<MapScreen> {
           ? (results[2] as ApiListResult<WorkerSummary>).data
           : <WorkerSummary>[];
 
-      final patientById = <String, PatientDto>{
-        for (final p in patients) p.id: p,
-      };
+      await OfflineCacheService.instance
+          .cachePatients('map_patients_$roleKey', patients);
 
-      final byPatient = <String, _PatientMapEntry>{};
-
-      for (final f in features) {
-        final existing = byPatient[f.patientId];
-        final patient = patientById[f.patientId];
-        final address = f.patientAddress ??
-            (patient != null
-                ? '${patient.addressLine}, ${patient.locality}, ${patient.city} ${patient.postalCode}'
-                : null);
-
-        if (existing == null) {
-          final pos = _deconflictCoords(
-            f.latitude,
-            f.longitude,
-            byPatient.values.toList(),
-            byPatient.length + 1,
-          );
-          byPatient[f.patientId] = _PatientMapEntry(
-            point: MapPoint(
-              id: f.patientId,
-              label: f.patientName,
-              address: address,
-              latitude: pos.lat,
-              longitude: pos.lon,
-              color: getPatientAvatarColor(f.patientId),
-              weight: 1,
-              isUrgent: f.isUrgent,
-            ),
-            latestLogAt: f.clientCreatedAt,
-            assignedWorkerId: patient?.assignedWorkerId ?? f.healthWorkerId,
-            assignedWorkerName: patient?.assignedWorker?.fullName,
-          );
-        } else {
-          existing.point.weight += 1;
-          if (f.isUrgent) existing.point.isUrgent = true;
-        }
-      }
+      final byPatient = _buildEntriesFromData(features, patients);
 
       // Render geocoded logs + cached areas immediately
       await _ensureCacheLoaded();
@@ -320,22 +363,16 @@ class _MapScreenState extends State<MapScreen> {
         }
       }
     } on ApiError catch (err) {
-      if (mounted) {
+      if (err.code == 'NETWORK_ERROR' || err.status == 0) {
+        await _loadOfflineMap();
+      } else if (mounted) {
         setState(() {
-          _errorText = err.code == 'NETWORK_ERROR' || err.status == 0
-              ? 'Offline mode — map will refresh when internet is available.'
-              : err.message;
+          _errorText = err.message;
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _errorText =
-              'Offline mode — map will refresh when internet is available.';
-          _loading = false;
-        });
-      }
+      await _loadOfflineMap();
     }
   }
 

@@ -1,12 +1,16 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'api_client.dart';
 
 class AuthService extends ChangeNotifier {
+  static const String _isLoggedInKey = 'healthcare_is_logged_in';
+  static const String _accessTokenKey = 'healthcare_access_token';
   static const String _refreshTokenKey = 'healthcare_refresh_token';
   static const String _cachedUserKey = 'healthcare_cached_user';
+  static const String _savedCredsKey = 'healthcare_saved_credentials';
 
   String? _accessToken;
   UserProfile? _currentUser;
@@ -25,18 +29,56 @@ class AuthService extends ChangeNotifier {
     );
   }
 
+  String _hashPassword(String password) =>
+      sha256.convert(utf8.encode(password)).toString();
+
   Future<void> restoreSession() async {
     _isRestoring = true;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
+      final isLoggedIn = prefs.getBool(_isLoggedInKey) ?? false;
+      final cachedUser = await _loadCachedUser();
+      final storedAccessToken = prefs.getString(_accessTokenKey);
       final refreshToken = prefs.getString(_refreshTokenKey);
-      if (refreshToken == null || refreshToken.isEmpty) {
-        _accessToken = null;
-        _currentUser = null;
+
+      if (isLoggedIn && cachedUser != null) {
+        _accessToken = (storedAccessToken != null && storedAccessToken.isNotEmpty)
+            ? storedAccessToken
+            : 'offline_session';
+        _currentUser = cachedUser;
+        _isRestoring = false;
+        notifyListeners();
+
+        // Best-effort silent refresh in background without blocking app startup
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          _silentBackgroundRefresh(refreshToken);
+        }
         return;
       }
 
+      if (refreshToken != null && refreshToken.isNotEmpty && cachedUser != null) {
+        _accessToken = (storedAccessToken != null && storedAccessToken.isNotEmpty)
+            ? storedAccessToken
+            : 'offline_session';
+        _currentUser = cachedUser;
+        await prefs.setBool(_isLoggedInKey, true);
+        _isRestoring = false;
+        notifyListeners();
+        _silentBackgroundRefresh(refreshToken);
+        return;
+      }
+
+      _accessToken = null;
+      _currentUser = null;
+    } finally {
+      _isRestoring = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _silentBackgroundRefresh(String refreshToken) async {
+    try {
       final refreshed = await ApiClient.instance.request<AuthSessionData>(
         '/auth/refresh',
         method: 'POST',
@@ -46,46 +88,68 @@ class AuthService extends ChangeNotifier {
             AuthSessionData.fromJson(json as Map<String, dynamic>),
       );
       await _applySession(refreshed);
-    } on ApiError catch (err) {
-      if (err.code == 'NETWORK_ERROR' || err.status == 0) {
-        final cached = await _loadCachedUser();
-        if (cached != null) {
-          _accessToken = 'offline_session';
-          _currentUser = cached;
-        }
-      } else {
-        await _clearStoredRefreshToken();
-        _accessToken = null;
-        _currentUser = null;
-      }
-    } catch (_) {
-      final cached = await _loadCachedUser();
-      if (cached != null) {
-        _accessToken = 'offline_session';
-        _currentUser = cached;
-      } else {
-        await _clearStoredRefreshToken();
-        _accessToken = null;
-        _currentUser = null;
-      }
-    } finally {
-      _isRestoring = false;
       notifyListeners();
+    } catch (_) {
+      // Keep local offline session intact if server is unreachable or token rotated
     }
   }
 
   Future<UserProfile> signIn(String phone, String password) async {
-    final session = await ApiClient.instance.request<AuthSessionData>(
-      '/auth/login',
-      method: 'POST',
-      body: {'phone': phone, 'password': password},
-      skipAuthRefresh: true,
-      fromJson: (json) =>
-          AuthSessionData.fromJson(json as Map<String, dynamic>),
-    );
-    await _applySession(session);
-    notifyListeners();
-    return session.user;
+    try {
+      final session = await ApiClient.instance.request<AuthSessionData>(
+        '/auth/login',
+        method: 'POST',
+        body: {'phone': phone, 'password': password},
+        skipAuthRefresh: true,
+        fromJson: (json) =>
+            AuthSessionData.fromJson(json as Map<String, dynamic>),
+      );
+      await _applySession(session, rawPassword: password);
+      notifyListeners();
+      return session.user;
+    } on ApiError catch (err) {
+      if (err.code == 'NETWORK_ERROR' || err.status == 0) {
+        final offlineUser = await _tryOfflineSignIn(phone, password);
+        if (offlineUser != null) {
+          return offlineUser;
+        }
+      }
+      rethrow;
+    } catch (_) {
+      final offlineUser = await _tryOfflineSignIn(phone, password);
+      if (offlineUser != null) {
+        return offlineUser;
+      }
+      rethrow;
+    }
+  }
+
+  Future<UserProfile?> _tryOfflineSignIn(String phone, String password) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawCreds = prefs.getString(_savedCredsKey);
+      if (rawCreds == null || rawCreds.isEmpty) return null;
+      final creds = jsonDecode(rawCreds) as Map<String, dynamic>;
+      final savedPhone = creds['phone'] as String?;
+      final savedHash = creds['passwordHash'] as String?;
+      if (savedPhone != phone.trim() || savedHash != _hashPassword(password)) {
+        return null;
+      }
+
+      final cachedUser = await _loadCachedUser();
+      if (cachedUser == null) return null;
+
+      final storedAccessToken = prefs.getString(_accessTokenKey);
+      _accessToken = (storedAccessToken != null && storedAccessToken.isNotEmpty)
+          ? storedAccessToken
+          : 'offline_session';
+      _currentUser = cachedUser;
+      await prefs.setBool(_isLoggedInKey, true);
+      notifyListeners();
+      return cachedUser;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String> signInWithPasswordStep(String phone, String password) async {
@@ -127,7 +191,9 @@ class AuthService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final refreshToken = prefs.getString(_refreshTokenKey);
-      if (refreshToken != null && _accessToken != null) {
+      if (refreshToken != null &&
+          _accessToken != null &&
+          _accessToken != 'offline_session') {
         await ApiClient.instance.request<bool>(
           '/auth/logout',
           method: 'POST',
@@ -163,7 +229,7 @@ class AuthService extends ChangeNotifier {
         fromJson: (json) =>
             AuthSessionData.fromJson(json as Map<String, dynamic>),
       );
-      await _applySession(freshSession);
+      await _applySession(freshSession, rawPassword: newPassword);
     } catch (_) {
       // Keep updated in-memory user if silent re-issue failed
     }
@@ -178,6 +244,7 @@ class AuthService extends ChangeNotifier {
         fromJson: (json) => UserProfile.fromJson(json as Map<String, dynamic>),
       );
       _currentUser = profile;
+      await _persistUserProfile(profile);
       notifyListeners();
       return profile;
     } catch (_) {
@@ -188,7 +255,7 @@ class AuthService extends ChangeNotifier {
   Future<void> forceLogout() async {
     _accessToken = null;
     _currentUser = null;
-    await _clearStoredRefreshToken();
+    await _clearActiveSession();
     notifyListeners();
   }
 
@@ -213,25 +280,41 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> _applySession(AuthSessionData data) async {
+  Future<void> _applySession(AuthSessionData data, {String? rawPassword}) async {
     _accessToken = data.accessToken;
     _currentUser = data.user;
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_isLoggedInKey, true);
+    await prefs.setString(_accessTokenKey, data.accessToken);
     await prefs.setString(_refreshTokenKey, data.refreshToken);
+    await _persistUserProfile(data.user);
+    if (rawPassword != null && rawPassword.isNotEmpty) {
+      await prefs.setString(
+        _savedCredsKey,
+        jsonEncode({
+          'phone': data.user.phone,
+          'passwordHash': _hashPassword(rawPassword),
+        }),
+      );
+    }
+  }
+
+  Future<void> _persistUserProfile(UserProfile user) async {
+    final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _cachedUserKey,
       jsonEncode({
-        'id': data.user.id,
-        'fullName': data.user.fullName,
-        'phone': data.user.phone,
-        'email': data.user.email,
-        'accessLevel': data.user.accessLevel,
-        'accessTitle': data.user.accessTitle,
-        'isActive': data.user.isActive,
-        'mustChangePassword': data.user.mustChangePassword,
-        'managerId': data.user.managerId,
-        'lastLoginAt': data.user.lastLoginAt,
-        'createdAt': data.user.createdAt,
+        'id': user.id,
+        'fullName': user.fullName,
+        'phone': user.phone,
+        'email': user.email,
+        'accessLevel': user.accessLevel,
+        'accessTitle': user.accessTitle,
+        'isActive': user.isActive,
+        'mustChangePassword': user.mustChangePassword,
+        'managerId': user.managerId,
+        'lastLoginAt': user.lastLoginAt,
+        'createdAt': user.createdAt,
       }),
     );
   }
@@ -247,9 +330,10 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> _clearStoredRefreshToken() async {
+  Future<void> _clearActiveSession() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_isLoggedInKey, false);
+    await prefs.remove(_accessTokenKey);
     await prefs.remove(_refreshTokenKey);
-    await prefs.remove(_cachedUserKey);
   }
 }

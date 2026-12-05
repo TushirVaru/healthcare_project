@@ -66,17 +66,7 @@ export class PatientLogsService {
       };
     }
 
-    let locationAddress = input.location.address?.trim() || null;
-    if (
-      !locationAddress &&
-      input.location.latitude !== null &&
-      input.location.longitude !== null
-    ) {
-      locationAddress = await reverseGeocodeAddress(
-        input.location.latitude,
-        input.location.longitude,
-      );
-    }
+    const locationAddress = input.location.address?.trim() || null;
 
     try {
       await this.repo.insertLog({
@@ -137,6 +127,21 @@ export class PatientLogsService {
     const createdRow = await this.repo.findLogByIdWithRecordings(input.id);
     if (!createdRow) {
       throw notFound('Created log could not be reloaded');
+    }
+
+    if (
+      !locationAddress &&
+      input.location.latitude !== null &&
+      input.location.longitude !== null &&
+      typeof this.repo.updateLocationAddress === 'function'
+    ) {
+      const lat = input.location.latitude;
+      const lon = input.location.longitude;
+      void reverseGeocodeAddress(lat, lon)
+        .then((addr) => {
+          if (addr) return this.repo.updateLocationAddress(input.id, addr);
+        })
+        .catch(() => undefined);
     }
 
     return {

@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -79,7 +79,9 @@ class _VideoPlaybackCardState extends State<VideoPlaybackCard> {
 
     try {
       VideoPlayerController ctrl;
-      if (!kIsWeb && isHttp && Platform.isWindows) {
+      if (!kIsWeb &&
+          isHttp &&
+          defaultTargetPlatform == TargetPlatform.windows) {
         final file = await _downloadToTempFile(src);
         ctrl = VideoPlayerController.file(file);
       } else {

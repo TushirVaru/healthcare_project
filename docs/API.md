@@ -11,6 +11,7 @@
 |---|---|---|
 | `0.5.0` | `2026-12-01` | Patient-centred data model (`patients`, vitals on `patient_logs`, dual `voice`/`video` `recordings`, admin assignment workflows). |
 | `0.5.1` | `2026-12-03` | Aligned backend with contract; unassign route renamed to `POST /admin/assignments/unassign`; map responses wrapped in `data`. |
+| `0.6.0` | `2026-12-04` | Added `patient-requests` onboarding/approval workflow, optional `location.address` / `locationAddress` reverse-geocoded field on `patient_logs`, OTP auth endpoints, and unified Flutter client. |
 
 ---
 
@@ -95,9 +96,9 @@ Defined in `packages/contracts/src/errors.ts` (`ERROR_CATALOGUE`). Services and 
 - **IDs**: UUID strings (`uuidSchema`). Client generates UUID for `POST /patient-logs` (`id`) to support idempotent offline retries.
 - **Phones**: E.164 strings matching `/^\+[1-9][0-9]{6,14}$/`.
 - **Timestamps**: UTC ISO-8601 strings with offset (`2026-12-03T08:00:00.000Z`). Dates use `YYYY-MM-DD`.
-- **Nulls & Vitals**: Unmeasured vital keys (`spo2Percent`, `bpSystolicMmHg`, `bpDiastolicMmHg`, `heartRateBpm`, `bloodGlucoseMmolL`) and `notes`, `followUpDate`, `latitude`, `longitude`, `locationAccuracyM`, `locationCapturedAt` are **always present** on serialized `PatientLogDto` objects with explicit `null` when unmeasured.
+- **Nulls & Vitals**: Unmeasured vital keys (`spo2Percent`, `bpSystolicMmHg`, `bpDiastolicMmHg`, `heartRateBpm`, `bloodGlucoseMmolL`) and `notes`, `followUpDate`, `latitude`, `longitude`, `locationAccuracyM`, `locationCapturedAt`, `locationAddress` are **always present** on serialized `PatientLogDto` objects with explicit `null` when unmeasured. On `POST /patient-logs`, all vitals and `notes` are optional (the Flutter client enforces mandatory voice recording before saving).
 - **BP Consistency**: `bpSystolicMmHg` and `bpDiastolicMmHg` must either both be provided or both be `null`, and when provided `bpDiastolicMmHg < bpSystolicMmHg`.
-- **Location Consistency**: `latitude` and `longitude` must both be `null` iff `location.status` is `2` (`NO_FIX`) or `3` (`PERMISSION_DENIED`), and both non-null iff status is `0` (`OK`) or `1` (`LOW_ACCURACY`).
+- **Location Consistency**: `latitude` and `longitude` must both be `null` iff `location.status` is `2` (`NO_FIX`) or `3` (`PERMISSION_DENIED`), and both non-null iff status is `0` (`OK`) or `1` (`LOW_ACCURACY`). Optional `location.address` stores a readable reverse-geocoded address (when omitted and coordinates are present, the backend falls back to Nominatim reverse geocoding).
 
 ### Domain Limits & Codes (`packages/contracts/src/limits.ts`, `codes.ts`)
 - **Pagination**: `page >= 1` (default `1`), `pageSize` `1..100` (default `25`).
@@ -121,6 +122,9 @@ Defined in `packages/contracts/src/errors.ts` (`ERROR_CATALOGUE`). Services and 
 | §4.3 | `POST /api/v1/auth/logout` | Any auth | Revoke supplied refresh token | Built |
 | §4.4 | `GET /api/v1/auth/me` | Any auth | Fetch current authenticated `UserProfile` | Built |
 | §4.5 | `POST /api/v1/auth/change-password` | Any auth | Change password (clears `mustChangePassword` and revokes existing refresh tokens) | Built |
+| §4.6 | `POST /api/v1/auth/login-otp` | Public | Authenticate via phone + OTP code | Built (UI hidden) |
+| §4.7 | `POST /api/v1/auth/otp/request` | Public | Request SMS/verification OTP code for a phone number | Built (UI hidden) |
+| §4.8 | `POST /api/v1/auth/otp/verify` | Public | Verify an OTP code | Built (UI hidden) |
 
 **Contract schemas (`packages/contracts/src/schemas/auth.ts`):**
 - `POST /auth/login`: body `loginRequestSchema` (`{ phone, password }`) -> `200` `envelopeSchema(authSessionDataSchema)` (`{ accessToken, refreshToken, expiresInSeconds, user: UserProfile }`). Errors: `VALIDATION_ERROR`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `FORBIDDEN` (inactive account), `RATE_LIMITED`.
@@ -146,6 +150,9 @@ All endpoints in §5 require `accessLevel <= 20` (`Administrator` or `Super Admi
 | §5.7 | `POST /api/v1/admin/assignments` | Admin | Atomically assign `1..200` patients to an active Health Worker (`40`) | Built |
 | §5.8 | `POST /api/v1/admin/assignments/unassign` | Admin | Atomically clear `assignedWorkerId` for `1..200` patients | Built |
 | §5.9 | `GET /api/v1/admin/logs` | Admin | Search & filter all checkup logs (`workerId`, `patientId`, `from`, `to`, `urgent`, `followUp`, `q`) | Built |
+| §5.10 | `GET /api/v1/admin/patient-requests` | Admin | List worker-submitted patient onboarding requests (`?status=pending\|approved\|rejected`) | Built |
+| §5.11 | `POST /api/v1/admin/patient-requests/:requestId/approve` | Admin | Approve request, create patient record assigned to requesting worker | Built |
+| §5.12 | `POST /api/v1/admin/patient-requests/:requestId/reject` | Admin | Reject patient request with optional `reviewNote` | Built |
 
 **Key contract details (`workers.ts`, `patients.ts`, `assignments.ts`, `logs.ts`):**
 - **§5.1**: Response `listEnvelopeSchema(workerSummarySchema)`.
@@ -173,6 +180,8 @@ All endpoints in §5 require `accessLevel <= 20` (`Administrator` or `Super Admi
 | §6.8 | `POST /api/v1/recordings/:recordingId/complete` | Worker (own) / Admin | Verify uploaded file size + SHA-256 and mark `UPLOADED` (`1`) or `FAILED` (`2`) | Built |
 | §6.9 | `GET /api/v1/recordings/:recordingId/playback-url` | Worker (own) / Admin | Mint 5-min signed playback URL for uploaded recording (audited) | Built |
 | §6.10 | `GET /api/v1/storage/download/:token` | Signed URL | Stream recording bytes (`audio/mp4` / `video/mp4`) with `Cache-Control: no-store` | Built |
+| §6.11 | `POST /api/v1/me/patient-requests` | Any auth | Submit a new patient onboarding request for admin approval | Built |
+| §6.12 | `GET /api/v1/me/patient-requests` | Any auth | List caller's own submitted patient onboarding requests | Built |
 
 **Contract & behaviour notes (`patients.ts`, `logs.ts`, `recordings.ts`):**
 - **§6.4**: Body `createPatientLogRequestSchema`. Re-posting the same `id` + `patientId` from the owning worker returns `200` with the existing log; reusing an existing `id` for another patient/worker returns `409 LOG_ALREADY_EXISTS`. Posting to an unassigned patient returns `403 PATIENT_NOT_ASSIGNED`.

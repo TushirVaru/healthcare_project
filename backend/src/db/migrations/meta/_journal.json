@@ -5,30 +5,9 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1796121793865,
-      "tag": "0000_extensions",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1796121796007,
-      "tag": "0001_initial_tables",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1796121798801,
-      "tag": "0002_functions_triggers_views_seed",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1796268103784,
-      "tag": "0003_patient_centred_model",
-      "breakpoints": true
+      "when": 1796470000000,
+      "tag": "0000_baseline",
+      "breakpoints": false
     }
   ]
 }

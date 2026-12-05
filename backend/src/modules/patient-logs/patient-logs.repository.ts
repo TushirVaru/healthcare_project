@@ -150,6 +150,13 @@ export class PatientLogsRepository {
     });
   }
 
+  async updateLocationAddress(logId: string, address: string): Promise<void> {
+    await this.db
+      .update(patientLogs)
+      .set({ locationAddress: address })
+      .where(eq(patientLogs.id, logId));
+  }
+
   async listAdminLogs(filter: ListAdminLogsFilter): Promise<{
     logs: PatientLogDbRow[];
     recordingsByLogId: Map<string, RecordingDbRow[]>;

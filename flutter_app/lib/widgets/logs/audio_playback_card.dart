@@ -33,6 +33,7 @@ class AudioPlaybackCard extends StatefulWidget {
 class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
   final AudioPlayer _player = AudioPlayer();
   bool _isPlaying = false;
+  bool _isLoading = false;
   int _currentMs = 0;
   late int _totalMs;
   StreamSubscription<PlayerState>? _stateSub;
@@ -95,12 +96,13 @@ class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
 
   Future<void> _togglePlay() async {
     final src = _effectiveUri;
-    if (src == null) return;
+    if (src == null || _isLoading) return;
     if (_isPlaying) {
       await _player.pause();
       return;
     }
 
+    if (mounted) setState(() => _isLoading = true);
     try {
       await _player.play(_buildSource(src));
     } catch (_) {
@@ -122,6 +124,8 @@ class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
           }
         } catch (_) {}
       }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -194,11 +198,19 @@ class _AudioPlaybackCardState extends State<AudioPlaybackCard> {
                   child: SizedBox(
                     width: 48,
                     height: 48,
-                    child: Icon(
-                      _isPlaying ? Icons.pause : Icons.play_arrow,
-                      color: AppColors.textOnPrimary,
-                      size: 24,
-                    ),
+                    child: _isLoading
+                        ? const Padding(
+                            padding: EdgeInsets.all(14),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.textOnPrimary,
+                            ),
+                          )
+                        : Icon(
+                            _isPlaying ? Icons.pause : Icons.play_arrow,
+                            color: AppColors.textOnPrimary,
+                            size: 24,
+                          ),
                   ),
                 ),
               ),

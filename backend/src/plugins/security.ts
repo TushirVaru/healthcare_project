@@ -11,10 +11,25 @@ export async function registerSecurity(app: FastifyInstance, config: Env): Promi
   await app.register(helmet, {
     // Allow Swagger UI assets in non-production environments
     contentSecurityPolicy: config.NODE_ENV === 'production' ? undefined : false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   });
 
   await app.register(cors, {
-    origin: config.CORS_ORIGINS,
+    origin:
+      config.NODE_ENV === 'production'
+        ? config.CORS_ORIGINS
+        : (origin, cb) => {
+            if (
+              !origin ||
+              config.CORS_ORIGINS.includes('*') ||
+              config.CORS_ORIGINS.includes(origin) ||
+              /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+            ) {
+              cb(null, true);
+            } else {
+              cb(null, false);
+            }
+          },
     credentials: true,
   });
 

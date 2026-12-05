@@ -7,6 +7,7 @@ class OfflineCacheService {
 
   static final OfflineCacheService instance = OfflineCacheService._();
   static const String _prefix = 'offline_cache_v1_';
+  static const int maxRecentRecords = 30;
 
   Future<void> saveJson(String key, Object value) async {
     try {
@@ -102,6 +103,13 @@ class OfflineCacheService {
         'patientId': l.patientId,
         'healthWorkerId': l.healthWorkerId,
         'healthWorkerName': l.healthWorkerName,
+        if (l.patient != null)
+          'patient': {
+            'id': l.patient!.id,
+            'fullName': l.patient!.fullName,
+            'ageYears': l.patient!.ageYears,
+            'sex': l.patient!.sex,
+          },
         'notes': l.notes,
         'spo2Percent': l.spo2Percent,
         'bpSystolicMmHg': l.bpSystolicMmHg,
@@ -117,12 +125,75 @@ class OfflineCacheService {
         'locationCapturedAt': l.locationCapturedAt,
         'locationStatus': l.locationStatus,
         'locationIsMocked': l.locationIsMocked,
+        'locationAddress': l.locationAddress,
         'clientCreatedAt': l.clientCreatedAt,
         'receivedAt': l.receivedAt,
         'createdAt': l.createdAt,
         'updatedAt': l.updatedAt,
-        'recordings': const [],
+        'recordings': l.recordings
+            .map((r) => {
+                  'id': r.id,
+                  'patientLogId': r.patientLogId,
+                  'kind': r.kind,
+                  'mimeType': r.mimeType,
+                  'durationMs': r.durationMs,
+                  'sizeBytes': r.sizeBytes,
+                  'uploadStatus': r.uploadStatus,
+                  'uploadedAt': r.uploadedAt,
+                  'clientCreatedAt': r.clientCreatedAt,
+                })
+            .toList(),
       };
+
+  Future<void> cacheRecentLogs(List<PatientLogDto> logs) async {
+    if (logs.isEmpty) return;
+    final existing = await loadRecentLogs() ?? [];
+    final byId = <String, PatientLogDto>{
+      for (final l in existing) l.id: l,
+      for (final l in logs) l.id: l,
+    };
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.clientCreatedAt.compareTo(a.clientCreatedAt));
+    final trimmed = merged.take(maxRecentRecords).toList();
+    await saveJson(
+      'recent_logs',
+      trimmed.map(_logToJson).toList(),
+    );
+  }
+
+  Future<List<PatientLogDto>?> loadRecentLogs() async {
+    final raw = await loadJson('recent_logs');
+    if (raw is! List) return null;
+    return raw
+        .map((e) => PatientLogDto.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  Future<PatientLogDto?> loadCachedLogById(String logId) async {
+    final recent = await loadRecentLogs();
+    if (recent != null) {
+      final hit = recent.where((l) => l.id == logId).firstOrNull;
+      if (hit != null) return hit;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final prefix = '${_prefix}patient_logs_';
+      for (final key in prefs.getKeys()) {
+        if (!key.startsWith(prefix)) continue;
+        final raw = prefs.getString(key);
+        if (raw == null || raw.isEmpty) continue;
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map && item['id'] == logId) {
+              return PatientLogDto.fromJson(Map<String, dynamic>.from(item));
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
 
   Future<void> cachePatientLogs(
       String patientId, List<PatientLogDto> logs) async {
@@ -130,6 +201,7 @@ class OfflineCacheService {
       'patient_logs_$patientId',
       logs.map(_logToJson).toList(),
     );
+    await cacheRecentLogs(logs);
   }
 
   Future<List<PatientLogDto>?> loadCachedPatientLogs(String patientId) async {
@@ -168,6 +240,7 @@ class OfflineCacheService {
       locationCapturedAt: loc['capturedAt'] as String?,
       locationStatus: (loc['status'] as num?)?.toInt() ?? 2,
       locationIsMocked: loc['isMocked'] as bool? ?? false,
+      locationAddress: loc['address'] as String?,
       clientCreatedAt: nowIso,
       receivedAt: nowIso,
       createdAt: nowIso,
