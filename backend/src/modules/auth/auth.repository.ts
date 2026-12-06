@@ -31,6 +31,32 @@ export interface RefreshTokenRow {
 export class AuthRepository {
   constructor(private readonly db: Database) {}
 
+  async findUserByUsername(username: string): Promise<UserAuthRow | null> {
+    const rows = await this.db
+      .select({
+        id: users.id,
+        accessLevel: users.accessLevel,
+        accessTitle: accessLevels.title,
+        fullName: users.fullName,
+        phone: users.phone,
+        email: users.email,
+        passwordHash: users.passwordHash,
+        mustChangePassword: users.mustChangePassword,
+        isActive: users.isActive,
+        managerId: users.managerId,
+        failedLoginCount: users.failedLoginCount,
+        lockedUntil: users.lockedUntil,
+        lastLoginAt: users.lastLoginAt,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .innerJoin(accessLevels, eq(accessLevels.level, users.accessLevel))
+      .where(eq(users.username, username))
+      .limit(1);
+
+    return rows[0] ?? null;
+  }
+
   async findUserByPhone(phone: string): Promise<UserAuthRow | null> {
     const rows = await this.db
       .select({
