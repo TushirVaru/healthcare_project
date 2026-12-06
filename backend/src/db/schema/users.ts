@@ -28,6 +28,7 @@ export const users = pgTable(
       .notNull()
       .references(() => accessLevels.level),
     fullName: varchar('full_name', { length: 150 }).notNull(),
+    username: varchar('username', { length: 64 }).unique(),
     phone: varchar('phone', { length: 20 }).notNull().unique(),
     email: citext('email').unique(),
     passwordHash: text('password_hash').notNull(),
