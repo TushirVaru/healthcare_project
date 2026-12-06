@@ -10,7 +10,7 @@ COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY backend/package.json ./backend/
 
-RUN npm ci --omit=dev --workspace=@healthcare/contracts --workspace=@healthcare/backend
+RUN npm ci --workspace=@healthcare/contracts --workspace=@healthcare/backend
 
 COPY packages/contracts ./packages/contracts
 COPY backend ./backend
