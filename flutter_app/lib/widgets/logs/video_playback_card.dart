@@ -180,6 +180,9 @@ class _VideoPlaybackCardState extends State<VideoPlaybackCard> {
       );
     }
 
+    final playerHeight =
+        (MediaQuery.sizeOf(context).height * 0.30).clamp(180.0, 320.0);
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -194,7 +197,7 @@ class _VideoPlaybackCardState extends State<VideoPlaybackCard> {
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.sm),
               child: Container(
-                height: 240,
+                height: playerHeight,
                 color: Colors.black,
                 child: WebVideoPlayer(url: src),
               ),
@@ -203,7 +206,7 @@ class _VideoPlaybackCardState extends State<VideoPlaybackCard> {
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.sm),
               child: Container(
-                height: 200,
+                height: playerHeight,
                 color: Colors.black,
                 alignment: Alignment.center,
                 child: _initialized && _controller != null
