@@ -38,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final trimmedPhone = _phoneCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (trimmedPhone.isEmpty || password.isEmpty) {
-      setState(() => _errorText = 'Enter both your phone number and password.');
+      setState(() => _errorText = 'Enter both your User ID and password.');
       return;
     }
 
@@ -91,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: AppSpacing.xs),
               const Text(
-                'Sign in with your assigned phone number and password.',
+                'Sign in with your assigned User ID and password.',
                 style: AppTypography.bodyMuted,
                 textAlign: TextAlign.center,
               ),
@@ -105,11 +105,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 const Text('Sign in', style: AppTypography.heading),
                 const SizedBox(height: AppSpacing.md),
                 AppTextField(
-                  label: 'Phone number',
+                  label: 'User ID',
                   controller: _phoneCtrl,
-                  placeholder: '+919900000011',
-                  keyboardType: TextInputType.phone,
-                  helperText: 'Include country code, e.g. +91...',
+                  placeholder: 'e.g. admin or worker1',
+                  keyboardType: TextInputType.text,
+                  helperText: 'Enter your assigned User ID',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 AppTextField(
