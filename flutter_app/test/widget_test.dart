@@ -15,7 +15,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Community Care Logger'), findsOneWidget);
-    expect(find.text('Phone number'), findsOneWidget);
+    expect(find.text('User ID'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Powered by'), findsOneWidget);
     expect(find.text('IIIT Vadodara'), findsOneWidget);
