@@ -31,6 +31,7 @@ describe('AuthService unit tests', () => {
     const user = makeUser({ passwordHash: hash, failedLoginCount: 4 });
 
     const repo: Partial<AuthRepository> = {
+      findUserByUsername: vi.fn().mockResolvedValue(user),
       findUserByPhone: vi.fn().mockResolvedValue(user),
       recordFailedLogin: vi.fn().mockResolvedValue(undefined),
     };
@@ -46,7 +47,7 @@ describe('AuthService unit tests', () => {
 
     await expect(
       service.login(
-        { phone: user.phone, password: 'wrong-password' },
+        { username: 'admin', password: 'wrong-password' },
         { ip: '127.0.0.1', userAgent: 'vitest' },
       ),
     ).rejects.toMatchObject({ code: 'AUTH_ACCOUNT_LOCKED', statusCode: 423 });
