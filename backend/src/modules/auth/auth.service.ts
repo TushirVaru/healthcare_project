@@ -102,10 +102,10 @@ export class AuthService {
   }
 
   async login(
-    input: { phone: string; password: string },
+    input: { username: string; password: string },
     meta: RequestMeta,
   ): Promise<AuthSessionData> {
-    const user = await this.repo.findUserByPhone(input.phone);
+    const user = await this.repo.findUserByUsername(input.username);
 
     if (!user) {
       await argon2.verify(DUMMY_ARGON2_HASH, input.password).catch(() => false);
@@ -210,10 +210,10 @@ export class AuthService {
   }
 
   async loginAndSendOtp(
-    input: { phone: string; password: string },
+    input: { username: string; password: string },
     meta: RequestMeta,
   ): Promise<{ otpRequired: true; phone: string; expiresInSeconds: number }> {
-    const user = await this.repo.findUserByPhone(input.phone);
+    const user = await this.repo.findUserByUsername(input.username);
 
     if (!user) {
       await argon2.verify(DUMMY_ARGON2_HASH, input.password).catch(() => false);
