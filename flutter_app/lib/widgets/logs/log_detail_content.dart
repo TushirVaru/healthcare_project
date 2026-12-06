@@ -76,13 +76,14 @@ class _LogDetailContentState extends State<LogDetailContent> {
                 PlaybackUrlData.fromJson(j as Map<String, dynamic>),
           );
           final rawUri = Uri.parse(res.playbackUrl);
-          final resolvedUrl = rawUri
-              .replace(
-                scheme: apiUri.scheme,
-                host: apiUri.host,
-                port: apiUri.hasPort ? apiUri.port : null,
-              )
-              .toString();
+          final resolvedUrl = Uri(
+            scheme: apiUri.scheme,
+            userInfo: rawUri.userInfo,
+            host: apiUri.host,
+            port: apiUri.hasPort ? apiUri.port : null,
+            path: rawUri.path,
+            query: rawUri.query.isEmpty ? null : rawUri.query,
+          ).toString();
           recordingUrls[rec.id] = resolvedUrl;
         } catch (_) {}
       }));
