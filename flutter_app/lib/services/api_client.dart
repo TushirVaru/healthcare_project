@@ -33,7 +33,8 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient._();
 
-  static const String _defaultApiBase = 'http://localhost:3000';
+  static const String _defaultApiBase =
+      'https://counseling-flour-begun-reprint.trycloudflare.com';
   final http.Client _httpClient = http.Client();
 
   http.Client get httpClient => _httpClient;
