@@ -27,8 +27,10 @@ class AppRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Flexible(
-            flex: 2,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+            ),
             child: Text(
               label,
               style: AppTypography.caption.copyWith(
@@ -38,10 +40,10 @@ class AppRow extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            flex: 3,
-            child: rightElement != null
-                ? Align(alignment: Alignment.centerRight, child: rightElement!)
-                : Text(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: rightElement ??
+                  Text(
                     value ?? '—',
                     textAlign: TextAlign.right,
                     softWrap: true,
@@ -49,6 +51,7 @@ class AppRow extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+            ),
           ),
         ],
       ),
