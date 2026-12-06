@@ -66,11 +66,10 @@ class AppStatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth < 300
-            ? 1
-            : constraints.maxWidth >= AppBreakpoints.tablet
-                ? 4
-                : 2;
+        const minTileWidth = 155.0;
+        final cols = (constraints.maxWidth / minTileWidth)
+            .floor()
+            .clamp(1, tiles.isEmpty ? 1 : tiles.length);
         final spacing = AppSpacing.md;
         final itemWidth =
             (constraints.maxWidth - (spacing * (cols - 1))) / cols;
