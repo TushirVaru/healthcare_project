@@ -21,6 +21,7 @@
     "db:migrate:test": "tsx src/scripts/migrate-test.ts",
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed:demo": "tsx src/scripts/seed-demo.ts",
+    "db:seed:50": "tsx src/scripts/reset-and-seed-50.ts",
     "db:studio": "drizzle-kit studio",
     "storage:init": "tsx src/scripts/storage-init.ts"
   },
