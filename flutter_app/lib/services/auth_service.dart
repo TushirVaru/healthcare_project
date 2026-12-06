@@ -94,29 +94,29 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<UserProfile> signIn(String phone, String password) async {
+  Future<UserProfile> signIn(String username, String password) async {
     try {
       final session = await ApiClient.instance.request<AuthSessionData>(
         '/auth/login',
         method: 'POST',
-        body: {'phone': phone, 'password': password},
+        body: {'username': username, 'password': password},
         skipAuthRefresh: true,
         fromJson: (json) =>
             AuthSessionData.fromJson(json as Map<String, dynamic>),
       );
-      await _applySession(session, rawPassword: password);
+      await _applySession(session, username: username, rawPassword: password);
       notifyListeners();
       return session.user;
     } on ApiError catch (err) {
       if (err.code == 'NETWORK_ERROR' || err.status == 0) {
-        final offlineUser = await _tryOfflineSignIn(phone, password);
+        final offlineUser = await _tryOfflineSignIn(username, password);
         if (offlineUser != null) {
           return offlineUser;
         }
       }
       rethrow;
     } catch (_) {
-      final offlineUser = await _tryOfflineSignIn(phone, password);
+      final offlineUser = await _tryOfflineSignIn(username, password);
       if (offlineUser != null) {
         return offlineUser;
       }
@@ -124,15 +124,17 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<UserProfile?> _tryOfflineSignIn(String phone, String password) async {
+  Future<UserProfile?> _tryOfflineSignIn(
+      String username, String password) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final rawCreds = prefs.getString(_savedCredsKey);
       if (rawCreds == null || rawCreds.isEmpty) return null;
       final creds = jsonDecode(rawCreds) as Map<String, dynamic>;
-      final savedPhone = creds['phone'] as String?;
+      final savedUsername = creds['username'] as String? ?? creds['phone'] as String?;
       final savedHash = creds['passwordHash'] as String?;
-      if (savedPhone != phone.trim() || savedHash != _hashPassword(password)) {
+      if (savedUsername != username.trim() ||
+          savedHash != _hashPassword(password)) {
         return null;
       }
 
@@ -280,7 +282,11 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> _applySession(AuthSessionData data, {String? rawPassword}) async {
+  Future<void> _applySession(
+    AuthSessionData data, {
+    String? username,
+    String? rawPassword,
+  }) async {
     _accessToken = data.accessToken;
     _currentUser = data.user;
     final prefs = await SharedPreferences.getInstance();
@@ -292,6 +298,7 @@ class AuthService extends ChangeNotifier {
       await prefs.setString(
         _savedCredsKey,
         jsonEncode({
+          'username': username ?? data.user.phone,
           'phone': data.user.phone,
           'passwordHash': _hashPassword(rawPassword),
         }),
