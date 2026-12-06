@@ -29,6 +29,9 @@ export function registerDb(app: FastifyInstance, config: Env, override?: DbOverr
   if (!override) {
     app.addHook('onReady', async () => {
       await pool.query(
+        'ALTER TABLE users ADD COLUMN IF NOT EXISTS username varchar(64) UNIQUE;',
+      );
+      await pool.query(
         'ALTER TABLE patient_logs ADD COLUMN IF NOT EXISTS location_address varchar(500);',
       );
     });
