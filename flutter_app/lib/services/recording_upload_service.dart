@@ -64,10 +64,13 @@ class RecordingUploadService {
 
     final apiUri = Uri.parse(ApiClient.instance.baseUrl);
     final rawUploadUri = Uri.parse(uploadData.uploadUrl);
-    final resolvedUploadUri = rawUploadUri.replace(
+    final resolvedUploadUri = Uri(
       scheme: apiUri.scheme,
+      userInfo: rawUploadUri.userInfo,
       host: apiUri.host,
       port: apiUri.hasPort ? apiUri.port : null,
+      path: rawUploadUri.path,
+      query: rawUploadUri.query.isEmpty ? null : rawUploadUri.query,
     );
 
     final putResponse = await ApiClient.instance.httpClient
